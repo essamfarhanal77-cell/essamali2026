@@ -1,81 +1,25 @@
-name: Build Release APK (Masar Essam Alumni)
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+name: Flutter APK Build
+on: [push]
 
 jobs:
-  build-android-apk:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - name: Set up Java
+
+        uses: actions/setup-java@v3
         with:
-          distribution: 'temurin'
+          distribution: 'zulu'
           java-version: '17'
 
-      - name: Setup Flutter (Stable)
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
-          cache: true
+          flutter-version: 'latest'
 
-      - name: Create Android Platform Files
-        run: |
-          flutter --no-version-check --suppress-analytics create . --platforms=android --org com.essamfarhan.masaralumni --project-name masar_essam_alumni --no-pub
-          rm -f test/widget_test.dart
+      - name: Install dependencies
+        run: flutter pub get
 
-      - name: Configure AndroidManifest (Permissions, Cleartext HTTP & Arabic Label)
-        shell: python3 {0}
-        run: |
-          import re
-          path = "android/app/src/main/AndroidManifest.xml"
-          with open(path, "r", encoding="utf-8") as f:
-              c = f.read()
-          if "android.permission.INTERNET" not in c:
-              c = c.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application', 1)
-          if "usesCleartextTraffic" not in c:
-              c = c.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
-          c = re.sub(r'android:label="[^"]+"', 'android:label="بوابة مسار عصام للخريجين والتوظيف"', c)
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(c)
-
-      - name: Harden Gradle (Disable Release Lint & Configure Kotlin in-process)
-        shell: python3 {0}
-        run: |
-          import os, re
-          for gp in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
-              if os.path.exists(gp):
-                  with open(gp, "r", encoding="utf-8") as f:
-                      c = f.read()
-                  if "checkReleaseBuilds" not in c:
-                      block = "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }"
-                      c = re.sub(r'android\s*\{', block, c, count=1)
-                      with open(gp, "w", encoding="utf-8") as f:
-                          f.write(c)
-          prop = "android/gradle.properties"
-          if os.path.exists(prop):
-              with open(prop, "r", encoding="utf-8") as f:
-                  g = f.read()
-              if "preferIPv4Stack" not in g:
-                  g += "\nsystemProp.java.net.preferIPv4Stack=true\nkotlin.compiler.execution.strategy=in-process\nkotlin.daemon.enabled=false\n"
-                  with open(prop, "w", encoding="utf-8") as f:
-                      f.write(g)
-
-      - name: Fetch Dependencies & Analyze
-        run: |
-          flutter --no-version-check pub get
-          flutter --no-version-check analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Build Release APK (arm64)
-        run: flutter --no-version-check build apk --release --target-platform android-arm64
-
-      - name: Upload Release APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: masar-essam-alumni-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+      - name: Build APK
+        run: flutter build apk --release
